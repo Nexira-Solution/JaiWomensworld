@@ -1023,6 +1023,7 @@ export default function ProductSizeChartSelector({
                                   draftUpdateMeasurement(rowIdx, col, val)
                                 }
                                 ariaLabel={`${row.size || 'Size'} ${col}`}
+                                required
                               />
                             </td>
                           ))}

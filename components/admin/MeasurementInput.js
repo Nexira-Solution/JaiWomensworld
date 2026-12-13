@@ -16,10 +16,14 @@ export default function MeasurementInput({
   ariaLabel = 'Measurement value',
   className = '',
   style = {},
+  required = false,
 }) {
   const [blockedWarning, setBlockedWarning] = useState('');
   const strVal = value === null || value === undefined ? '' : String(value);
-  const warning = blockedWarning || getMeasurementWarning(strVal);
+  const warning =
+    blockedWarning ||
+    getMeasurementWarning(strVal) ||
+    (required && strVal.trim() === '' ? 'Measurement value is required.' : '');
 
   useEffect(() => {
     if (!getMeasurementWarning(strVal)) setBlockedWarning('');
@@ -47,6 +51,8 @@ export default function MeasurementInput({
         inputMode="decimal"
         aria-label={ariaLabel}
         aria-invalid={Boolean(warning)}
+        aria-required={required}
+        required={required}
         placeholder={placeholder}
         value={strVal}
         onChange={handleChange}

@@ -15,7 +15,15 @@ export default function SizeChartModal({
   const chart = normalizeSizeChart(sizeChart, category);
   const columns = Array.isArray(chart.columns) && chart.columns.length > 0 ? chart.columns : ['Size'];
   const measurementCols = columns.slice(1);
-  const rows = getDisplayableRows(chart);
+  const availableSizeSet = new Set(
+    (Array.isArray(availableSizes) ? availableSizes : [])
+      .map((size) => String(size || '').trim().toLowerCase())
+      .filter(Boolean)
+  );
+  const chartRows = getDisplayableRows(chart);
+  const rows = chartRows.filter((row) =>
+    availableSizeSet.has(String(row.size || '').trim().toLowerCase())
+  );
   const categoryLabel = chart.category || category?.name || 'Product';
   const unitLabel = chart.unit === 'cm' ? 'CM' : 'Inches';
 
@@ -101,23 +109,13 @@ export default function SizeChartModal({
                   </thead>
                   <tbody className="divide-y divide-[#F5D5DB] bg-white">
                     {rows.map((row, idx) => {
-                      const isAvailable = availableSizes.includes(row.size);
                       return (
                         <tr
                           key={`${row.size}-${idx}`}
-                          className={`hover:bg-[#FFF4F3]/60 transition-colors ${
-                            isAvailable ? 'font-medium text-[#12233F]' : 'text-[#7B5D69]'
-                          }`}
+                          className="hover:bg-[#FFF4F3]/60 transition-colors font-medium text-[#12233F]"
                         >
                           <td className="py-2.5 sm:py-3 px-1 sm:px-2 text-center font-bold text-[#12233F] whitespace-nowrap border-r border-[#F5D5DB]">
-                            <div className="flex items-center justify-center gap-1.5">
-                              <span>{row.size}</span>
-                              {isAvailable && (
-                                <span className="text-[9px] px-1.5 py-0.5 rounded bg-[#FCE4E8] text-[#B02F5E] font-semibold uppercase">
-                                  In Stock
-                                </span>
-                              )}
-                            </div>
+                            <span>{row.size}</span>
                           </td>
                           {measurementCols.map((col) => {
                             const rawVal = row.measurements?.[col];
@@ -144,10 +142,16 @@ export default function SizeChartModal({
             </>
           ) : (
             <div className="rounded-xl border border-[#F5D5DB] bg-[#FFF4F3] px-4 py-5 text-sm text-[#7B5D69]">
-              <p className="font-semibold text-[#12233F]">Size chart configuration is incomplete.</p>
-              <p className="mt-1">
-                Add measurement columns and at least one selected size with measurements in the admin product editor.
+              <p className="font-semibold text-[#12233F]">
+                {chartRows.length > 0
+                  ? 'No available sizes for this product.'
+                  : 'Size chart configuration is incomplete.'}
               </p>
+              {chartRows.length === 0 && (
+                <p className="mt-1">
+                  Add measurement columns and at least one selected size with measurements in the admin product editor.
+                </p>
+              )}
             </div>
           )}
         </div>
