@@ -50,6 +50,7 @@ export default function AdminSizeChartsPage() {
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [saveAttempted, setSaveAttempted] = useState(false);
   const [form, setForm] = useState(() => buildInitialEditorState());
   const [customCategoryName, setCustomCategoryName] = useState('');
   const [newColName, setNewColName] = useState('');
@@ -127,6 +128,7 @@ export default function AdminSizeChartsPage() {
     setShowForm(false);
     setEditingId(null);
     setCustomCategoryName('');
+    setSaveAttempted(false);
   }
 
   function handleCategoryChange(nextCategory) {
@@ -238,6 +240,7 @@ export default function AdminSizeChartsPage() {
 
   async function handleSubmit(e) {
     e.preventDefault();
+    setSaveAttempted(true);
 
     const effectiveCategory =
       form.category === 'Other Categories' && customCategoryName.trim()
@@ -556,6 +559,7 @@ export default function AdminSizeChartsPage() {
                               }
                               ariaLabel={`${row.size || 'Size'} ${col}`}
                               required
+                              showRequired={saveAttempted}
                             />
                           </td>
                         ))}

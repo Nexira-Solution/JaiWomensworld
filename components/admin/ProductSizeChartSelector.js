@@ -108,6 +108,7 @@ export default function ProductSizeChartSelector({
   const [draft, setDraft] = useState(null);
   const [newColName, setNewColName] = useState('');
   const [savingProductChart, setSavingProductChart] = useState(false);
+  const [saveAttempted, setSaveAttempted] = useState(false);
 
   const chart = value || createEmptySizeChart();
 
@@ -362,6 +363,7 @@ export default function ProductSizeChartSelector({
 
   // Start "Edit This Table" (isolated draft from product's current snapshot)
   const openEditThisTable = () => {
+    setSaveAttempted(false);
     setDraft(cloneChart(chart));
     setNewColName('');
     setEditorMode('edit-table');
@@ -369,6 +371,7 @@ export default function ProductSizeChartSelector({
 
   // Start "Customize Your Chart" (when no master template exists for category)
   const openCustomizeYourChart = () => {
+    setSaveAttempted(false);
     const defaultCols = getDefaultColumnsForCategory(selectedDressCategory);
     const defaultSizes = getDefaultSizesForCategory(selectedDressCategory);
     setDraft({
@@ -387,6 +390,7 @@ export default function ProductSizeChartSelector({
   };
 
   const cancelDraft = () => {
+    setSaveAttempted(false);
     setDraft(null);
     setNewColName('');
     setEditorMode('view');
@@ -468,6 +472,7 @@ export default function ProductSizeChartSelector({
 
   const saveDraft = async () => {
     if (!draft) return;
+    setSaveAttempted(true);
 
     const validation = validateSizeChartMeasurements(draft);
     if (!validation.valid) {
@@ -1024,6 +1029,7 @@ export default function ProductSizeChartSelector({
                                 }
                                 ariaLabel={`${row.size || 'Size'} ${col}`}
                                 required
+                                showRequired={saveAttempted}
                               />
                             </td>
                           ))}
