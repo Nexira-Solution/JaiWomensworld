@@ -52,9 +52,21 @@ const ProductSchema = new mongoose.Schema(
     video: { type: String, default: '' },
     variants: [VariantSchema],
 
-    // One or more optional size chart images. If empty, the storefront
-    // falls back to this product's category.sizeChart instead.
-    sizeChart: [{ type: String }],
+    // Structured product-level size chart snapshot (reference + independent values).
+    // Mixed type preserves backward compatibility with legacy array documents in MongoDB.
+    sizeChart: {
+      type: mongoose.Schema.Types.Mixed,
+      default: () => ({
+        enabled: false,
+        templateId: '',
+        templateName: '',
+        category: '',
+        unit: 'inches',
+        columns: [],
+        selectedSizes: [],
+        rows: [],
+      }),
+    },
 
     // Optional structured size chart table rows from backend
     sizeChartTable: [

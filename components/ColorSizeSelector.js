@@ -93,7 +93,7 @@ export default function ColorSizeSelector({
   activeSize,
   onSizeChange,
   categoryType,
-  sizeChartImages,
+  hasSizeChart: hasSizeChartProp,
   onViewSizeChart,
   sleeveOptions,
   activeSleeve,
@@ -117,7 +117,7 @@ export default function ColorSizeSelector({
   const showSizePrices = !!activeVariant?.sizes?.some((s) => priceOfSize(s) !== variantPrice);
 
   const hasColors = variants?.some((v) => v.color && v.color.trim());
-  const hasSizeChart = Array.isArray(sizeChartImages) && sizeChartImages.length > 0;
+  const hasSizeChart = Boolean(hasSizeChartProp);
   const hasSleeveOptions = Array.isArray(sleeveOptions) && sleeveOptions.length > 0;
   const hasZipOptions = Array.isArray(zipOptions) && zipOptions.length > 0;
 
@@ -168,7 +168,7 @@ export default function ColorSizeSelector({
           <p className="text-xs uppercase tracking-wider font-medium" style={{ color: INK_SOFT }}>
             {isJewellery ? 'Ring/Bangle Size' : 'Select Size'}
           </p>
-          {!isJewellery && (
+          {hasSizeChart && (
             <button
               type="button"
               onClick={onViewSizeChart}

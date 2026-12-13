@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { formatINR } from '@/lib/utils';
 import { getSizeStock, getCombinedStock } from '@/lib/stock';
+import { normalizeSizeChart } from '@/lib/sizeChart';
 import { useCart } from '@/components/CartContext';
 import { useWishlist } from '@/components/WhishlistContext';
 import ColorSizeSelector from '@/components/ColorSizeSelector';
@@ -83,37 +84,15 @@ export default function ProductClient({ data }) {
     ? Math.round(((compareBase - currentBasePrice) / compareBase) * 100)
     : 0;
 
-  // Collect all gallery images across all variants of this product to guarantee
-  // that product gallery photos are NEVER used as size chart images.
-  const galleryImageUrls = useMemo(() => {
-    const urls = new Set();
-    (product.variants || []).forEach((v) => {
-      (v.images || []).forEach((img) => {
-        if (img) urls.add(String(img).trim());
-      });
-    });
-    return urls;
-  }, [product.variants]);
-
-  // Actual size chart images from product or category (dynamically fetched from backend).
-  // Strictly filters out any image that belongs to the product gallery or empty values.
-  const sizeChartImages = useMemo(() => {
-    const rawList = product.sizeChart?.length
-      ? product.sizeChart
-      : product.category?.sizeChart || [];
-
-    const seen = new Set();
-    const result = [];
-    for (const item of rawList) {
-      const url = String(item || '').trim();
-      if (!url || seen.has(url)) continue;
-      // Do not allow product gallery images as size chart images
-      if (galleryImageUrls.has(url)) continue;
-      seen.add(url);
-      result.push(url);
-    }
-    return result;
-  }, [product.sizeChart, product.category?.sizeChart, galleryImageUrls]);
+  // Dynamic admin-managed Size Chart for this product
+  const normalizedSizeChart = useMemo(
+    () => normalizeSizeChart(product.sizeChart, product.category, product.sizeChartTable),
+    [product.sizeChart, product.category, product.sizeChartTable]
+  );
+  const showSizeChartButton = useMemo(
+    () => Boolean(normalizedSizeChart.enabled),
+    [normalizedSizeChart]
+  );
 
   const selectedSizeStock = getSizeStock(activeVariant, activeSize);
   const sizeOutOfStock = !!activeSize && selectedSizeStock <= 0;
@@ -509,7 +488,7 @@ export default function ProductClient({ data }) {
                     activeSize={activeSize}
                     onSizeChange={handleSizeChange}
                     categoryType={product.category?.type}
-                    sizeChartImages={sizeChartImages}
+                    hasSizeChart={showSizeChartButton}
                     onViewSizeChart={() => setSizeChartOpen(true)}
                     sleeveOptions={product.sleeveOptions}
                     zipOptions={product.zipOptions}
@@ -613,11 +592,14 @@ export default function ProductClient({ data }) {
 
       {/* Modals */}
       {mounted && lightboxImg && <Lightbox src={lightboxImg} onClose={() => setLightboxImg(null)} />}
-      {mounted && sizeChartOpen && (
+      {mounted && sizeChartOpen && showSizeChartButton && (
         <SizeChartModal
-          images={sizeChartImages}
+          sizeChart={normalizedSizeChart}
           category={product.category}
           productName={product.name}
+          availableSizes={
+            activeVariant?.sizes?.filter((s) => s.stock > 0).map((s) => s.size) || []
+          }
           onClose={() => setSizeChartOpen(false)}
         />
       )}

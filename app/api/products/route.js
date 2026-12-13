@@ -10,6 +10,11 @@ import { requireAdmin } from '@/lib/apiAuth';
 import { generateSku } from '@/lib/sku';
 import { computeBasePrice } from '@/lib/pricing';
 import { sanitizeFreeShipping } from '@/lib/freeShipping';
+import {
+  normalizeSizeChart,
+  sanitizeSizeChartPayload,
+  validateSizeChartMeasurements,
+} from '@/lib/sizeChart';
 
 // GET /api/products?category=slug&size=M&minPrice=0&maxPrice=2000&sort=newest&page=1&limit=20&flag=bestseller
 // Pass limit=all to skip pagination entirely and return every matching product.
@@ -79,9 +84,8 @@ export async function GET(req) {
     const page = Math.max(1, Number(searchParams.get('page') || 1));
     const limit = Number(limitParam || 24);
 
-    // sizeChart kept in the populate so quick-view can use the category fallback.
     let productsQuery = Product.find(query)
-      .populate('category', 'name slug type sizeChart')
+      .populate('category', 'name slug type')
       .sort(sortMap[sort] || sortMap.newest)
       .lean(); // plain objects: much faster than hydrating Mongoose documents
 
@@ -89,10 +93,15 @@ export async function GET(req) {
       productsQuery = productsQuery.skip((page - 1) * limit).limit(limit);
     }
 
-    const [products, total] = await Promise.all([
+    const [rawProducts, total] = await Promise.all([
       productsQuery,
       Product.countDocuments(query),
     ]);
+
+    const products = rawProducts.map((p) => ({
+      ...p,
+      sizeChart: normalizeSizeChart(p.sizeChart, p.category, p.sizeChartTable),
+    }));
 
     return NextResponse.json(
       {
@@ -119,6 +128,15 @@ export const POST = requireAdmin(async (req) => {
 
     // Clean freeShipping / freeShippingStates coming from the admin form
     sanitizeFreeShipping(body);
+
+    const categoryDoc = await Category.findById(body.category).select('name slug').lean();
+    if ('sizeChart' in body) {
+      const scCheck = validateSizeChartMeasurements(body.sizeChart);
+      if (!scCheck.valid) {
+        return NextResponse.json({ error: scCheck.error }, { status: 400 });
+      }
+      body.sizeChart = sanitizeSizeChartPayload(body.sizeChart, categoryDoc);
+    }
 
     // Enforce max 3 images per variant
     if (Array.isArray(body.variants)) {

@@ -6,7 +6,7 @@ import Image from 'next/image';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   LayoutDashboard, Package, ListTree, ShoppingCart, Boxes, Image as ImageIcon, Sparkles,
-  Clapperboard, Star, Ticket, Layers, FileBarChart, Settings as SettingsIcon, Menu, X, LogOut
+  Clapperboard, Star, Ticket, Layers, FileBarChart, Settings as SettingsIcon, Menu, X, LogOut, Ruler
 } from 'lucide-react';
 
 // Admin theme tokens matching Jai Womens World Brand Palette:
@@ -30,8 +30,9 @@ const PAPER = '#FFF4F3';
 
 const NAV = [
   { href: '/admin',            label: 'Dashboard',     icon: LayoutDashboard },
-  { href: '/admin/products',   label: 'Products',      icon: Package },
-  { href: '/admin/categories', label: 'Categories',    icon: ListTree },
+  { href: '/admin/products',     label: 'Products',      icon: Package },
+  { href: '/admin/categories',   label: 'Categories',    icon: ListTree },
+  { href: '/admin/size-charts',  label: 'Size Chart',    icon: Ruler },
   { href: '/admin/orders',     label: 'Orders',        icon: ShoppingCart },
   { href: '/admin/inventory',  label: 'Inventory',     icon: Boxes },
   { href: '/admin/combos',     label: 'Combo Offers',  icon: Layers },

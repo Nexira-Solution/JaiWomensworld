@@ -2,10 +2,16 @@ import { NextResponse } from 'next/server';
 import { revalidateTag } from 'next/cache';
 import { dbConnect } from '@/lib/mongodb';
 import Product from '@/models/Product';
+import Category from '@/models/Category';
 import { requireAdmin } from '@/lib/apiAuth';
 import { getProductPageData, getFilter } from '@/lib/products';
 import { computeBasePrice } from '@/lib/pricing';
 import { sanitizeFreeShipping } from '@/lib/freeShipping';
+import {
+  normalizeSizeChart,
+  sanitizeSizeChartPayload,
+  validateSizeChartMeasurements,
+} from '@/lib/sizeChart';
 
 // Admin read (?admin=1): always fresh, includes inactive products, and the
 // category stays a plain id so the edit form can post it back safely.
@@ -14,6 +20,16 @@ const adminGet = requireAdmin(async (req, { params }) => {
   await dbConnect();
   const product = await Product.findOne(getFilter(id)).lean();
   if (!product) return NextResponse.json({ error: 'Product not found' }, { status: 404 });
+
+  const categoryDoc = product.category
+    ? await Category.findById(product.category).select('name slug').lean()
+    : null;
+  product.sizeChart = normalizeSizeChart(
+    product.sizeChart,
+    categoryDoc,
+    product.sizeChartTable
+  );
+
   return NextResponse.json(
     { product: JSON.parse(JSON.stringify(product)) },
     { headers: { 'Cache-Control': 'no-store' } }
@@ -51,6 +67,18 @@ export const PUT = requireAdmin(async (req, { params }) => {
 
   // Clean freeShipping / freeShippingStates (updates skip schema validators)
   sanitizeFreeShipping(body);
+
+  if ('sizeChart' in body) {
+    const scCheck = validateSizeChartMeasurements(body.sizeChart);
+    if (!scCheck.valid) {
+      return NextResponse.json({ error: scCheck.error }, { status: 400 });
+    }
+    const catId = body.category || current.category;
+    const categoryDoc = catId
+      ? await Category.findById(catId).select('name slug').lean()
+      : null;
+    body.sizeChart = sanitizeSizeChartPayload(body.sizeChart, categoryDoc);
+  }
 
   // Enforce max 3 images per variant
   if (Array.isArray(body.variants)) {

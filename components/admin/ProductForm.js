@@ -5,6 +5,12 @@ import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
 import { Plus, Trash2, Upload, Loader2, X } from 'lucide-react';
 import { INDIAN_STATES } from '@/lib/indianStates';
+import ProductSizeChartSelector from '@/components/admin/ProductSizeChartSelector';
+import {
+  normalizeSizeChart,
+  getDisplayableRows,
+  validateSizeChartMeasurements,
+} from '@/lib/sizeChart';
 
 // Design tokens — same teal / gold / cream system as the rest of the site.
 // Palette: #064E4A #C49A45 #FFFDF5 #172A29 #E7DCC5
@@ -34,12 +40,6 @@ function emptyVariant() {
 
 function emptyAddonOption() {
   return { name: '', image: '', price: '', stock: '', sku: '' };
-}
-
-function normalizeSizeChart(value) {
-  if (Array.isArray(value)) return value;
-  if (value) return [value]; // backward-compat with the old single-string field
-  return [];
 }
 
 // Existing products may have sizes with no price (null/undefined) — show them as blank inputs.
@@ -360,7 +360,7 @@ export default function ProductForm({ initial, productId }) {
       name: '', slug: '', sku: '', description: '', category: '', fabric: '', tags: [], weight: '',
       video: '',
       variants: [emptyVariant()],
-      sizeChart: [],
+      sizeChart: normalizeSizeChart(null),
       sleeveOptions: [],
       zipOptions: [],
       pantOptions: [],
@@ -375,7 +375,7 @@ export default function ProductForm({ initial, productId }) {
       video: base.video || '',
       weight: base.weight > 0 ? base.weight : '',
       variants: normalizeVariants(base.variants),
-      sizeChart: normalizeSizeChart(base.sizeChart),
+      sizeChart: normalizeSizeChart(base.sizeChart, base.category, base.sizeChartTable),
       sleeveOptions: base.sleeveOptions || [],
       zipOptions: base.zipOptions || [],
       pantOptions: (base.pantOptions || []).map((o) => ({ ...o })),
@@ -389,14 +389,14 @@ export default function ProductForm({ initial, productId }) {
   const [shipMode, setShipMode] = useState(() =>
     initial?.freeShipping ? 'all' : initial?.freeShippingStates?.length ? 'states' : 'off'
   );
-  const [sizeChartUploading, setSizeChartUploading] = useState(false);
-  const sizeChartFileRef = useRef();
 
   useEffect(() => {
     fetch('/api/categories').then((r) => r.json()).then((d) => setCategories(d.categories || []));
   }, []);
 
-  function update(field, value) { setForm((f) => ({ ...f, [field]: value })); }
+  function update(field, value) {
+    setForm((f) => ({ ...f, [field]: value }));
+  }
 
   function toggleArrayValue(field, value) {
     setForm((f) => {
@@ -487,37 +487,6 @@ export default function ProductForm({ initial, productId }) {
     setForm((f) => ({ ...f, [field]: (f[field] || []).filter((_, i) => i !== idx) }));
   }
 
-  // Size chart — supports multiple images. Selecting several files at once
-  // uploads each in turn and appends every resulting URL to the array.
-  async function handleSizeChartFilesChange(e) {
-    const files = Array.from(e.target.files || []);
-    if (files.length === 0) return;
-
-    setSizeChartUploading(true);
-    try {
-      const uploaded = [];
-      for (const file of files) {
-        const fd = new FormData();
-        fd.append('file', file);
-        const res = await fetch('/api/upload', { method: 'POST', body: fd });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Upload failed');
-        uploaded.push(data.url);
-      }
-      setForm((f) => ({ ...f, sizeChart: [...(f.sizeChart || []), ...uploaded] }));
-      toast.success(`${uploaded.length} size chart image${uploaded.length > 1 ? 's' : ''} uploaded`);
-    } catch (err) {
-      toast.error(err.message);
-    } finally {
-      setSizeChartUploading(false);
-      e.target.value = '';
-    }
-  }
-
-  function removeSizeChartImage(idx) {
-    setForm((f) => ({ ...f, sizeChart: (f.sizeChart || []).filter((_, i) => i !== idx) }));
-  }
-
   async function submit(e) {
     e.preventDefault();
 
@@ -526,13 +495,29 @@ export default function ProductForm({ initial, productId }) {
       return;
     }
 
+    if (form.sizeChart?.enabled) {
+      const scValid = validateSizeChartMeasurements(form.sizeChart);
+      if (!scValid.valid) {
+        toast.error(scValid.error);
+        return;
+      }
+      if (!form.sizeChart.templateId && getDisplayableRows(form.sizeChart).length === 0) {
+        toast.error('Please select a Size Chart template or customize your chart, or uncheck Enable Size Chart');
+        return;
+      }
+      if (getDisplayableRows(form.sizeChart).length === 0) {
+        toast.error('Select at least one size with measurements, or uncheck Enable Size Chart');
+        return;
+      }
+    }
+
     setSaving(true);
     // Note: sku is intentionally omitted — it's auto-generated/managed server-side
     // based on the product's category (see /api/products and /api/products/[id]).
     const payload = {
       ...form,
       weight: Math.max(0, Number(form.weight) || 0), // grams, manual entry
-      sizeChart: form.sizeChart || [],
+      sizeChart: form.sizeChart || normalizeSizeChart(null),
       sleeveOptions: form.sleeveOptions || [],
       zipOptions: form.zipOptions || [],
       // Free shipping: everywhere, or only in the selected states
@@ -674,43 +659,6 @@ export default function ProductForm({ initial, productId }) {
             />
           </div>
 
-          {/* Size chart — one or more images. If left empty, the storefront
-              falls back to this product's category size chart. */}
-          <div className="sm:col-span-2">
-            <label style={labelStyle}>
-              Size Chart <span style={{ fontWeight: '400', textTransform: 'none', letterSpacing: 0 }}>
-                (optional — shown as a gallery on the product page; falls back to the category's size chart if left empty)
-              </span>
-            </label>
-            <div className="grid grid-cols-4 sm:grid-cols-6 gap-3 mt-2">
-              {(form.sizeChart || []).map((url, idx) => (
-                <div key={idx} className="relative aspect-square overflow-hidden" style={{ borderRadius: '4px', border: `1px solid ${LINE}` }}>
-                  <img src={url} alt="" className="w-full h-full object-cover" />
-                  <button
-                    type="button"
-                    onClick={() => removeSizeChartImage(idx)}
-                    className="absolute top-1 right-1 w-5 h-5 rounded-full flex items-center justify-center"
-                    style={{ background: 'rgba(23,42,41,0.7)', color: PAPER }}
-                    aria-label="Remove size chart image"
-                  >
-                    <X size={12} />
-                  </button>
-                </div>
-              ))}
-              <button
-                type="button"
-                disabled={sizeChartUploading}
-                onClick={() => sizeChartFileRef.current?.click()}
-                className="aspect-square flex flex-col items-center justify-center gap-1 disabled:opacity-50"
-                style={{ borderRadius: '4px', border: `1.5px dashed ${TEAL}`, background: WASH, color: TEAL, cursor: 'pointer' }}
-              >
-                {sizeChartUploading ? <Loader2 size={16} className="animate-spin" /> : <Upload size={16} />}
-                <span style={{ fontSize: '10px', fontFamily: 'sans-serif' }}>{sizeChartUploading ? 'Uploading…' : 'Add'}</span>
-              </button>
-            </div>
-            <input ref={sizeChartFileRef} type="file" accept="image/*" multiple className="hidden" onChange={handleSizeChartFilesChange} />
-          </div>
-
           {/* Sleeve/Zip options — product-level, not per-variant. */}
           <div className="sm:col-span-2 grid sm:grid-cols-2 gap-4">
             <div>
@@ -840,6 +788,18 @@ export default function ProductForm({ initial, productId }) {
       <ProductVideoUploader
         value={form.video || ''}
         onChange={(url) => setForm((f) => ({ ...f, video: url }))}
+      />
+
+      {/* Product Size Chart Assignment */}
+      <ProductSizeChartSelector
+        value={form.sizeChart}
+        onChange={(nextChart) => setForm((f) => ({ ...f, sizeChart: nextChart }))}
+        categories={categories}
+        productCategoryId={form.category?._id || form.category || ''}
+        productId={productId || null}
+        productSizes={(form.variants || []).flatMap((variant) =>
+          (variant.sizes || []).map((size) => size.size)
+        )}
       />
 
       {/* Variants Section */}

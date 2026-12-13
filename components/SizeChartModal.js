@@ -1,18 +1,23 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import Image from 'next/image';
-import { X, ChevronLeft, ChevronRight, Ruler, Image as ImageIcon } from 'lucide-react';
+import { X, Ruler } from 'lucide-react';
+import { normalizeSizeChart, getDisplayableRows } from '@/lib/sizeChart';
 
 export default function SizeChartModal({
-  images = [],
+  sizeChart = null,
   category = null,
   productName = '',
+  availableSizes = [],
   onClose,
 }) {
-  const hasImages = Array.isArray(images) && images.length > 0;
-  const [imgIndex, setImgIndex] = useState(0);
+  const chart = normalizeSizeChart(sizeChart, category);
+  const columns = Array.isArray(chart.columns) && chart.columns.length > 0 ? chart.columns : ['Size'];
+  const measurementCols = columns.slice(1);
+  const rows = getDisplayableRows(chart);
+  const categoryLabel = chart.category || category?.name || 'Product';
+  const unitLabel = chart.unit === 'cm' ? 'CM' : 'Inches';
 
   // Close on Escape key
   useEffect(() => {
@@ -23,8 +28,7 @@ export default function SizeChartModal({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [onClose]);
 
-  const prev = () => setImgIndex((i) => (i === 0 ? images.length - 1 : i - 1));
-  const next = () => setImgIndex((i) => (i === images.length - 1 ? 0 : i + 1));
+  if (!chart.enabled) return null;
 
   return createPortal(
     <div
@@ -36,7 +40,7 @@ export default function SizeChartModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="relative w-full max-w-lg sm:max-w-xl md:max-w-2xl max-h-[92vh] flex flex-col bg-white rounded-2xl shadow-2xl border border-[#F5D5DB] overflow-hidden mx-1 sm:mx-0"
+        className="relative w-full max-w-lg sm:max-w-xl md:max-w-4xl max-h-[92vh] flex flex-col bg-white rounded-2xl shadow-2xl border border-[#F5D5DB] overflow-hidden mx-1 sm:mx-0"
       >
         {/* Header */}
         <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-4 border-b border-[#F5D5DB] bg-[#FFF4F3]">
@@ -46,14 +50,15 @@ export default function SizeChartModal({
             </div>
             <div className="min-w-0">
               <h2 id="size-chart-title" className="font-display font-bold text-base sm:text-lg md:text-xl text-[#12233F] truncate">
-                {category?.name || 'Product'} Size Chart
+                {categoryLabel} Size Chart
               </h2>
               <p className="text-[11px] sm:text-xs text-[#7B5D69] truncate">
-                {productName ? `${productName} · ` : ''}Official size chart
+                {productName ? `${productName} · ` : ''}Measurements in {unitLabel}
               </p>
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
             className="w-8 h-8 rounded-full flex items-center justify-center text-[#7B5D69] hover:text-[#12233F] hover:bg-white border border-transparent hover:border-[#F5D5DB] transition-all cursor-pointer shrink-0"
             aria-label="Close size chart"
@@ -63,57 +68,85 @@ export default function SizeChartModal({
         </div>
 
         {/* Modal Body */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6 no-scrollbar">
-          {hasImages ? (
-            <div className="space-y-3">
-              <div className="relative w-full min-h-[260px] sm:min-h-[400px] max-h-[58vh] bg-[#FFF4F3] rounded-xl border border-[#F5D5DB] overflow-hidden flex items-center justify-center">
-                <Image
-                  src={images[imgIndex]}
-                  alt={`Size chart ${imgIndex + 1} of ${images.length}`}
-                  width={800}
-                  height={800}
-                  className="w-full h-auto max-h-[56vh] object-contain p-2"
-                  priority
-                />
+        <div className="flex-1 overflow-y-auto p-4 sm:p-6 no-scrollbar space-y-4">
+          {rows.length > 0 ? (
+            <>
+              {/* Category & Unit Indicator Bar */}
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-[#12233F] truncate">
+                  {categoryLabel} Measurements
+                </p>
+                <span className="inline-flex items-center px-3 py-1 rounded-full bg-[#12233F] text-white text-[11px] font-semibold tracking-wide shrink-0">
+                  Unit: {unitLabel}
+                </span>
+              </div>
 
-                {images.length > 1 && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={prev}
-                      className="absolute left-2.5 top-1/2 -translate-y-1/2 w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-white/90 hover:bg-white text-[#12233F] shadow-md border border-[#F5D5DB] flex items-center justify-center transition-all cursor-pointer"
-                      aria-label="Previous chart image"
-                    >
-                      <ChevronLeft size={20} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={next}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-white/90 hover:bg-white text-[#12233F] shadow-md border border-[#F5D5DB] flex items-center justify-center transition-all cursor-pointer"
-                      aria-label="Next chart image"
-                    >
-                      <ChevronRight size={20} />
-                    </button>
-                    <div className="absolute bottom-3 right-3 text-[11px] sm:text-xs px-2.5 py-1 rounded bg-[#12233F]/80 text-white font-medium">
-                      {imgIndex + 1} / {images.length}
-                    </div>
-                  </>
-                )}
+              {/* Responsive table: compact columns on mobile, full spacing on larger screens */}
+              <div className="overflow-hidden rounded-xl border border-[#F5D5DB] shadow-xs">
+                <table className="w-full table-fixed text-xs sm:text-sm">
+                  <thead className="bg-[#FFF4F3] text-[#12233F] uppercase tracking-wider font-semibold border-b border-[#F5D5DB]">
+                    <tr>
+                      <th className="w-[64px] sm:w-[92px] py-2.5 sm:py-3 px-1 sm:px-2 text-center align-middle border-r border-[#F5D5DB]">
+                        {columns[0] || 'Size'}
+                      </th>
+                      {measurementCols.map((col) => (
+                        <th
+                          key={col}
+                          className="py-2.5 sm:py-3 px-1 sm:px-2 text-[9px] sm:text-xs text-center align-middle leading-tight tracking-normal sm:tracking-wider whitespace-normal break-all border-r border-[#F5D5DB] last:border-r-0"
+                        >
+                          {col}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#F5D5DB] bg-white">
+                    {rows.map((row, idx) => {
+                      const isAvailable = availableSizes.includes(row.size);
+                      return (
+                        <tr
+                          key={`${row.size}-${idx}`}
+                          className={`hover:bg-[#FFF4F3]/60 transition-colors ${
+                            isAvailable ? 'font-medium text-[#12233F]' : 'text-[#7B5D69]'
+                          }`}
+                        >
+                          <td className="py-2.5 sm:py-3 px-1 sm:px-2 text-center font-bold text-[#12233F] whitespace-nowrap border-r border-[#F5D5DB]">
+                            <div className="flex items-center justify-center gap-1.5">
+                              <span>{row.size}</span>
+                              {isAvailable && (
+                                <span className="text-[9px] px-1.5 py-0.5 rounded bg-[#FCE4E8] text-[#B02F5E] font-semibold uppercase">
+                                  In Stock
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                          {measurementCols.map((col) => {
+                            const rawVal = row.measurements?.[col];
+                            const hasVal = rawVal !== undefined && rawVal !== null && String(rawVal).trim() !== '';
+                            return (
+                              <td
+                                key={col}
+                                className="py-2.5 sm:py-3 px-1 sm:px-2 text-center whitespace-normal break-words border-r border-[#F5D5DB] last:border-r-0"
+                              >
+                                {hasVal ? String(rawVal) : '—'}
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
               </div>
-              <p className="text-[11px] text-center text-[#7B5D69]">
-                Official size chart from Jai Womens World. Swipe or use buttons to view more if available.
+
+              <p className="text-[11px] text-[#7B5D69]">
+                All measurements are in {unitLabel.toLowerCase()} ({chart.unit === 'cm' ? 'centimeters' : 'inches'}) as entered for this garment.
               </p>
-            </div>
+            </>
           ) : (
-            <div className="flex flex-col items-center justify-center py-10 sm:py-14 px-4 text-center min-h-[260px] sm:min-h-[340px] bg-[#FFF4F3]/50 rounded-xl border border-dashed border-[#F5D5DB]">
-              <div className="w-13 h-13 sm:w-14 sm:h-14 rounded-full bg-[#FCE4E8] flex items-center justify-center text-[#B02F5E] mb-3">
-                <ImageIcon size={26} />
-              </div>
-              <h3 className="font-display font-semibold text-base sm:text-lg text-[#12233F] mb-1.5">
-                No Size Chart Images Available
-              </h3>
-              <p className="text-xs sm:text-sm text-[#7B5D69] max-w-sm mb-4 leading-relaxed">
-                A visual measurement diagram image is not uploaded for this product.
+            <div className="rounded-xl border border-[#F5D5DB] bg-[#FFF4F3] px-4 py-5 text-sm text-[#7B5D69]">
+              <p className="font-semibold text-[#12233F]">Size chart configuration is incomplete.</p>
+              <p className="mt-1">
+                Add measurement columns and at least one selected size with measurements in the admin product editor.
               </p>
             </div>
           )}
@@ -122,7 +155,7 @@ export default function SizeChartModal({
         {/* Footer */}
         <div className="px-4 sm:px-6 py-3 border-t border-[#F5D5DB] bg-white flex items-center justify-between gap-3">
           <p className="text-[11px] text-[#7B5D69] truncate">
-            Sizing provided directly by Jai Womens World.
+            {categoryLabel} · Sizing provided directly by Jai Womens World.
           </p>
           <button
             type="button"
